@@ -91,11 +91,12 @@ devel::statprofiler::collect_trace(pTHX_ TraceFileWriter &trace, int depth, bool
             // also ignore the call frame set up for BEGIN blocks
             int cxt = CxTYPE(sub);
             bool is_eval_block = CxTRYBLOCK(sub);
-                // check the stack frame has been entered
-            if ((line != caller->blk_oldcop ||
+            // A destructor can run after Perl clears a returning frame's CV.
+            if ((cxt == CXt_EVAL || sub->blk_sub.cv != NULL) &&
+                    // check the stack frame has been entered
+                    (line != caller->blk_oldcop ||
                         // but make sure it's not a recursive sub
                         cxt != CXt_SUB ||
-                        sub->blk_sub.cv != NULL &&
                         PL_op != CvSTART(sub->blk_sub.cv)) &&
                     // ignore stack frames set up by BEGIN blocks
                     line != &PL_compiling &&
