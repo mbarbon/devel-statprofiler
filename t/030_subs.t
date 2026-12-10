@@ -27,9 +27,26 @@ sub foo {
     take_sample(); BEGIN { $l3 = __LINE__ + 0 }
 }
 
+sub ProfiledDestructor::DESTROY {
+    take_sample();
+}
+
+sub run_closure {
+    my $closure;
+    {
+        my $object = bless {}, 'ProfiledDestructor';
+        $closure = sub {
+            undef $closure;
+            return defined $object;
+        };
+    }
+    return $closure->();
+}
+
 foo();
 Moo::bar();
 $foo->();
+run_closure();
 
 Devel::StatProfiler::stop_profile();
 
@@ -62,5 +79,14 @@ eq_or_diff($samples[2][2], bless {
     sub_name      => '__ANON__',
     fq_sub_name   => 'X::__ANON__',
 }, 'Devel::StatProfiler::StackFrame');
+
+my ($destructor_sample) = grep {
+    $_->[2] && $_->[2]->fq_sub_name eq 'ProfiledDestructor::DESTROY'
+} @samples;
+my @destructor_subs = map { $_->fq_sub_name }
+    grep { $_->isa('Devel::StatProfiler::StackFrame') } @{ $destructor_sample || [] };
+is_deeply(\@destructor_subs,
+    [qw(Time::HiRes::usleep t::lib::Test::take_sample ProfiledDestructor::DESTROY main::run_closure)],
+    'samples the destructor and its caller while the closure is being freed');
 
 done_testing();
